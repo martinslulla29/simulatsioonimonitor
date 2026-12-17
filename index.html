@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Simulatsioonimonitor v2.11.0
-  Modified for MITC simulation use, 2026-12-17: alarm cadence and pulse envelope.
+  Modified for MITC simulation use, 2026-12-17: alarm cadence, pulse envelope, and more visible alarm silence button.
   Autor ja looja: Ave Kõrve-Noorkõiv
   © 2026 Ave Kõrve-Noorkõiv.
   Litsents: Creative Commons Autorile viitamine-Mitteäriline 4.0 (CC BY-NC 4.0)
@@ -484,6 +484,27 @@ body.ctrl-only .tools{margin-left:auto}
 .logos img{background:#fff;padding:.3rem .55rem;border-radius:2px;box-sizing:border-box}
 .logos img[data-logo="rgu"],.logos img[data-logo="ttk"]{background:#1c1f23;border:1px solid #3a3f45}
 @media (max-width:760px), (orientation:portrait) and (max-width:1000px){ .logos img{padding:.15rem .35rem} }
+
+/* MITC: high-visibility alarm silence button */
+#btnSilence{
+  display:inline-flex;align-items:center;justify-content:center;gap:.45rem;
+  min-height:2.55rem;padding:.4rem .8rem;font-size:1rem;font-weight:700;
+  background:#ffc400;color:#161616;border:2px solid #ffe38a;
+  border-radius:4px;box-shadow:0 0 0 1px #8a6500;white-space:nowrap;
+}
+#btnSilence::before{
+  content:"";display:block;width:1.15em;height:1.15em;flex:none;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 4.5A6 6 0 0 1 18 10c0 3 1 5 2 6h-3M6 8a6 6 0 0 0 0 2c0 4-1 5-2 6h8m-2 4a2 2 0 0 0 4 0M3 3l18 18'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 4.5A6 6 0 0 1 18 10c0 3 1 5 2 6h-3M6 8a6 6 0 0 0 0 2c0 4-1 5-2 6h8m-2 4a2 2 0 0 0 4 0M3 3l18 18'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#btnSilence:hover{background:#ffdb58}
+#btnSilence[aria-pressed="true"]{background:#3a2a0c;color:#ffd65a;border-color:#ffc400;box-shadow:inset 0 0 0 1px #9a6a14}
+#btnSilence[aria-pressed="true"]:hover{background:#503b10}
+@media (max-width:760px), (orientation:portrait) and (max-width:1000px){
+  .tools{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+  #btnSilence{min-height:2.55rem;padding:.35rem .65rem;font-size:.95rem}
+}
 </style>
 </head>
 <body>
@@ -502,7 +523,7 @@ body.ctrl-only .tools{margin-left:auto}
       <button class="tbtn" id="btnDefib" aria-pressed="false" title="Defibrillaator (klahv D)" data-tt="defT">Defi</button>
       <button class="tbtn" id="btnMetro" aria-pressed="false" title="CPR-metronoom (klahv M)" data-tt="metroT">Metronoom</button>
       <button class="tbtn" id="btnSound" aria-pressed="false" title="Pulsi- ja alarmiheli" data-tt="sndT" data-t="snd">Heli</button>
-      <button class="tbtn" id="btnSilence" title="Vaigista alarmid 2 minutiks" data-tt="silT">Vaigista</button>
+      <button class="tbtn" id="btnSilence" aria-pressed="false" title="Vaigista alarmid 2 minutiks" data-tt="silT">Vaigista</button>
       <button class="tbtn" id="btnFull" title="Täisekraan" data-tt="full" data-t="full">Täisekraan</button>
       <button class="tbtn primary" id="btnPanel" title="Ava juhtpult (klahv K)" data-tt="panT" data-t="pan">Juhtpult</button>
     </div>
@@ -1757,6 +1778,7 @@ function updateNumerics(){
   bar.className = "alarmbar" + (top===2 ? " high" : top===1 ? " med" : "") + (silenced && top ? " silenced" : "");
   bar.textContent = al.length ? (silenced ? L("Vaigistatud · ","Silenced · ") : "") + al.slice(0,3).map(a=>a[1]).join("  ·  ") : ".";
   $("btnSilence").textContent = silenced ? L("Vaigistatud ","Silenced ") + Math.ceil((silenceUntil-Date.now())/1000) + " s" : L("Vaigista","Silence");
+  $("btnSilence").setAttribute("aria-pressed", String(silenced));
 
   updateAlarmAudio(top, silenced);
   $("clock").textContent = fmtTime(new Date());
