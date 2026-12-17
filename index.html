@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
   Simulatsioonimonitor v2.11.0
+  Modified for MITC simulation use, 2026-12-17: alarm cadence and pulse envelope.
   Autor ja looja: Ave Kõrve-Noorkõiv
   © 2026 Ave Kõrve-Noorkõiv.
   Litsents: Creative Commons Autorile viitamine-Mitteäriline 4.0 (CC BY-NC 4.0)
@@ -1594,7 +1595,56 @@ const $ = id => document.getElementById(id);
 function fmtTime(d){ return d.toLocaleTimeString(LOCALE[S.lang]||"et-EE",{hour:"2-digit",minute:"2-digit"}); }
 function fmtSec(ms){ return new Date(ms).toLocaleTimeString(LOCALE[S.lang]||"et-EE",{hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
 const kpa = mm => dec((mm*0.1333).toFixed(1));
-let lastAlarmSound = 0;
+/* Modified alarm cadence for the MITC simulation fork, 2026-12-17.
+   Dedicated scheduler keeps the 3+2 / 3 pulse patterns distinct and
+   cancels queued alarm tones on mute, clearance or priority changes. */
+let alarmAudioKey = "", alarmNextAt = 0;
+const alarmVoices = new Set();
+function stopAlarmAudio(){
+  for(const o of alarmVoices){ try{ o.stop(); }catch(e){} }
+  alarmVoices.clear();
+  alarmAudioKey = "";
+  alarmNextAt = 0;
+}
+function alarmPulse(freq, dur, at, vol, type){
+  const o = actx.createOscillator(), gn = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  gn.gain.setValueAtTime(0.0001, at);
+  gn.gain.exponentialRampToValueAtTime(vol, at + .008);
+  gn.gain.setValueAtTime(vol, at + dur - .025);
+  gn.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(gn).connect(actx.destination);
+  alarmVoices.add(o);
+  o.onended = ()=>{ alarmVoices.delete(o); o.disconnect(); gn.disconnect(); };
+  o.start(at); o.stop(at + dur + .005);
+}
+function updateAlarmAudio(top, silenced){
+  if(!top || silenced || !audible() || actx.state !== "running"){
+    if(alarmAudioKey || alarmVoices.size) stopAlarmAudio();
+    return;
+  }
+  const loud = S.alarmVol !== "normal";
+  const key = top + ":" + loud;
+  const now = actx.currentTime;
+  if(key !== alarmAudioKey){
+    stopAlarmAudio();
+    alarmAudioKey = key;
+    alarmNextAt = now + .02;
+  }
+  const high = top === 2;
+  const period = high ? 1.10 : 1.15;
+  const offsets = high ? [0,.19,.38,.65,.84] : [0,.28,.56];
+  const dur = high ? .17 : .22;
+  const freq = high ? (loud ? 1500 : 988) : (loud ? 1000 : 660);
+  const vol = high ? (loud ? .65 : .22) : (loud ? .45 : .18);
+  const type = loud ? (high ? "square" : "triangle") : "sine";
+  // Queue at most one upcoming burst. Avoid catch-up bursts after a suspended tab.
+  if(alarmNextAt < now) alarmNextAt = now + .02;
+  if(alarmNextAt <= now + .30){
+    for(const offset of offsets) alarmPulse(freq, dur, alarmNextAt + offset, vol, type);
+    alarmNextAt += period;
+  }
+}
 function updateNumerics(){
   const now = performance.now();
   const v = {}; for(const k of KEYS) v[k] = cur(k, now);
@@ -1708,21 +1758,7 @@ function updateNumerics(){
   bar.textContent = al.length ? (silenced ? L("Vaigistatud · ","Silenced · ") : "") + al.slice(0,3).map(a=>a[1]).join("  ·  ") : ".";
   $("btnSilence").textContent = silenced ? L("Vaigistatud ","Silenced ") + Math.ceil((silenceUntil-Date.now())/1000) + " s" : L("Vaigista","Silence");
 
-  if(audible() && top && !silenced){
-    const loud = S.alarmVol !== "normal";
-    const gapMs = top===2 ? (loud ? 3000 : 5000) : (loud ? 6000 : 10000);
-    if(Date.now() - lastAlarmSound > gapMs){
-      lastAlarmSound = Date.now();
-      /* v2.11.0: "Vali" (vaikimisi, RSU tagasiside) = kõrgem, valjem ja sagedasem signaal (3 s / 6 s); "Tavaline" = varasem heli (5 s / 10 s). Kõrge prioriteet 3 + 2 impulssi, keskmine 3. */
-      if(!loud){
-        if(top===2){ [0,.18,.36,.8,.98].forEach(w=>tone(988,.13,w,.22)); }
-        else { [0,.25,.5].forEach(w=>tone(660,.18,w,.18)); }
-      } else {
-        if(top===2){ [0,.20,.40,.80,1.00].forEach(w=>tone(1500,.17,w,.65,"square")); }
-        else { [0,.30,.60].forEach(w=>tone(1000,.22,w,.45,"triangle")); }
-      }
-    }
-  }
+  updateAlarmAudio(top, silenced);
   $("clock").textContent = fmtTime(new Date());
   const ms = $("miniStat");
   if(ms) ms.textContent = "HR " + $("n-hr").textContent + " · SpO₂ " + $("n-spo2").textContent + " · NIBP " + $("n-nibp").textContent + " · EtCO₂ " + $("n-co2").textContent + " · RR " + $("n-rr").textContent + (al.length ? " · ⚠ " + al[0][1] : "");
