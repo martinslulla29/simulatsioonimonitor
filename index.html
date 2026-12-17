@@ -2,6 +2,7 @@
 <!--
   Simulatsioonimonitor v2.11.0
   Modified for MITC simulation use, 2026-12-17: alarm cadence, pulse envelope, and more visible alarm silence button.
+  Modified for MITC simulation use, 2026-12-17: low SpO2 visual-only alarms.
   Autor ja looja: Ave Kõrve-Noorkõiv
   © 2026 Ave Kõrve-Noorkõiv.
   Litsents: Creative Commons Autorile viitamine-Mitteäriline 4.0 (CC BY-NC 4.0)
@@ -1742,8 +1743,8 @@ function updateNumerics(){
   }
   if(S.on.spo2){
     if(!pulse) al.push([1,L("SpO₂ pulssi ei leita","SpO₂ no pulse"),"spo2"]);
-    else if(v.spo2 < 85) al.push([2,L("SpO₂ madal","SpO₂ low"),"spo2"]);
-    else if(v.spo2 < 90) al.push([1,L("SpO₂ madal","SpO₂ low"),"spo2"]);
+    else if(v.spo2 < 85) al.push([2,L("SpO₂ madal","SpO₂ low"),"spo2",true]);
+    else if(v.spo2 < 90) al.push([1,L("SpO₂ madal","SpO₂ low"),"spo2",true]);
   }
   if(nibpFailMsg) al.push([1,L("NIBP mõõtmine ebaõnnestus","NIBP measurement failed"),"nibp"]);
   if(S.on.nibp && !measuring && bpSys !== null){
@@ -1780,7 +1781,10 @@ function updateNumerics(){
   $("btnSilence").textContent = silenced ? L("Vaigistatud ","Silenced ") + Math.ceil((silenceUntil-Date.now())/1000) + " s" : L("Vaigista","Silence");
   $("btnSilence").setAttribute("aria-pressed", String(silenced));
 
-  updateAlarmAudio(top, silenced);
+  // The optional fourth alarm field marks a visual-only alarm.
+  // Other active alarms retain their own audible priority.
+  const audioTop = al.reduce((max,[lv,,,visualOnly]) => visualOnly ? max : Math.max(max,lv), 0);
+  updateAlarmAudio(audioTop, silenced);
   $("clock").textContent = fmtTime(new Date());
   const ms = $("miniStat");
   if(ms) ms.textContent = "HR " + $("n-hr").textContent + " · SpO₂ " + $("n-spo2").textContent + " · NIBP " + $("n-nibp").textContent + " · EtCO₂ " + $("n-co2").textContent + " · RR " + $("n-rr").textContent + (al.length ? " · ⚠ " + al[0][1] : "");
